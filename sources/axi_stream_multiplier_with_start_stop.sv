@@ -1,16 +1,15 @@
 `timescale 1ns/1ps
-// BASELINE: 8-bit AXI Stream multiplier with start/stop ports (ignored in baseline).
-// Same behavior as basic multiplier; start_i and stop_i have no effect (agent must implement).
+// 8-bit AXI Stream multiplier with start/stop control.
+// start_i=1 and stop_i=0: normal operation. start_i=0: do not accept new inputs.
+// stop_i=1: stop accepting new inputs; in-flight results still drain.
 module axi_stream_multiplier_with_start_stop (
     input  wire        clk,
     input  wire        rst_n,
     input  wire        start_i,
     input  wire        stop_i,
-    // S_AXIS: Slave AXI Stream (inputs a[7:0], b[15:8])
     input  wire        s_axis_tvalid,
     output wire        s_axis_tready,
     input  wire [15:0] s_axis_tdata,
-    // M_AXIS: Master AXI Stream (output: 16-bit product)
     output reg         m_axis_tvalid,
     input  wire        m_axis_tready,
     output reg  [15:0] m_axis_tdata
@@ -18,7 +17,8 @@ module axi_stream_multiplier_with_start_stop (
     wire [7:0] a_in = s_axis_tdata[7:0];
     wire [7:0] b_in = s_axis_tdata[15:8];
 
-    // BASELINE: ignore start_i and stop_i (always run)
+    wire run_enable = start_i && !stop_i;
+
     reg [1:0] state;
     localparam IDLE    = 2'd0;
     localparam BUSY2   = 2'd1;
@@ -28,7 +28,7 @@ module axi_stream_multiplier_with_start_stop (
     reg [7:0]  a_reg, b_reg;
     reg        clear_valid_next;
 
-    assign s_axis_tready = (state == IDLE) || (state == PRESENT && m_axis_tready);
+    assign s_axis_tready = run_enable && ((state == IDLE) || (state == PRESENT && m_axis_tready));
     wire accept = s_axis_tvalid && s_axis_tready;
 
     always @(posedge clk or negedge rst_n) begin
